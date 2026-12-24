@@ -106,6 +106,28 @@
     return null;
   }
 
+  function localNarrate(rule) {
+    const lower = rule.toLowerCase();
+    const quiet = /silent|quiet|close|curfew|no |stop|ban/.test(lower);
+    const loud = /music|sing|open|party|celebrate|free/.test(lower);
+    const summary = quiet
+      ? 'The first week was calm, then the town noticed it had lost its accidental encounters. People started leaving notes instead of bumping into each other.'
+      : loud
+        ? 'The square filled quickly; the bakery ran out of flour and the bus was late in a new, festive way. The rule worked, but not for the reason anyone expected.'
+        : 'The town adapted in small, uneven ways. One shop thrived, one quietly ignored the rule, and the bus schedule became a local mystery.';
+    return {
+      reactions: residents.map((r, i) => {
+        const lines = quiet
+          ? [`${r.name} appreciates the quiet, then misses the noise.`, `${r.name} follows the rule and finds one small loophole.`]
+          : loud
+            ? [`${r.name} is delighted, briefly.`, `${r.name} joins in and immediately regrets the cleanup.`]
+            : [`${r.name} tests the rule before believing it.`, `${r.name} finds a practical way around the edge of it.`];
+        return lines[i % lines.length];
+      }),
+      summary
+    };
+  }
+
   async function applyRule() {
     const rule = $('#rule').value.trim();
     if (!rule) { $('#rule').focus(); return; }
@@ -140,7 +162,12 @@
       status.textContent = 'A week passed. Change the rule if you dare.';
       $('#rule').value = '';
     } catch (e) {
-      status.textContent = 'The town stayed silent: ' + e.message + '. Try again.';
+      const local = localNarrate(rule);
+      drawTown(local.reactions);
+      history.push({ rule, summary: local.summary, time: new Date().toLocaleString([], {hour:'2-digit',minute:'2-digit'}) });
+      drawEvents();
+      status.textContent = 'Pollinations did not answer (' + e.message + '); the town improvised locally.';
+      $('#rule').value = '';
     } finally { $('#apply').disabled = false; }
   }
 
