@@ -111,10 +111,21 @@
     if (!rule) { $('#rule').focus(); return; }
     $('#apply').disabled = true; status.textContent = 'The town is deliberating…';
     try {
-      const url = 'https://text.pollinations.ai/' + encodeURIComponent(promptFor(rule)) + '?model=openai&seed=' + Math.floor(Math.random()*1e9);
-      const res = await fetch(url, { headers:{Accept:'text/plain'} });
+      const res = await fetch('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'openai',
+          seed: Math.floor(Math.random() * 1e9),
+          messages: [
+            { role: 'system', content: 'You narrate a small fictional town. Return only valid JSON, no markdown.' },
+            { role: 'user', content: promptFor(rule) }
+          ]
+        })
+      });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = parse(await res.text());
+      const envelope = await res.json();
+      const data = parse(envelope?.choices?.[0]?.message?.content || '');
       if (!data || !Array.isArray(data.reactions)) throw new Error('The narrator returned no usable JSON');
       const reactions = data.reactions.slice(0,4).map(String);
       drawTown(reactions);
