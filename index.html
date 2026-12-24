@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smallweather — your rule, their town</title>
+<style>
+  :root{--night:#11151d;--card:#1a2130;--line:#2c374a;--text:#e7edf7;--dim:#94a2b8;--gold:#e8b86d;--mint:#8de0c0;--rose:#e58b9b}
+  *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 10% 0%,#26354f,transparent 45%),var(--night);color:var(--text);font:15px/1.5 ui-sans-serif,system-ui,sans-serif;min-height:100vh}
+  .page{width:min(1060px,94vw);margin:auto;padding:34px 0 70px}
+  header{display:flex;justify-content:space-between;gap:24px;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:18px}
+  .eyebrow{font:600 .68rem ui-monospace,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--mint)}
+  h1{margin:0;font-size:clamp(2.3rem,6vw,4.4rem);letter-spacing:-.06em;line-height:.95;font-weight:680}
+  .intro{max-width:340px;color:var(--dim);text-align:right}.intro b{color:var(--text);font-weight:500}
+  @media(max-width:760px){header{flex-direction:column;align-items:flex-start}.intro{text-align:left}}
+  .grid{display:grid;grid-template-columns:1.08fr .92fr;gap:22px;margin-top:24px}@media(max-width:800px){.grid{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--card),#151b27);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h2{margin:0 0 14px;font-size:1.05rem;letter-spacing:-.02em}.muted{color:var(--dim)}.small{font:12px/1.5 ui-monospace,monospace}
+  label{display:block;font:600 .66rem ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
+  textarea{width:100%;min-height:92px;resize:vertical;background:#0f1520;border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);font:inherit;outline:0}textarea:focus{border-color:var(--mint)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}button{border:0;border-radius:8px;background:var(--mint);color:#09221a;font-weight:750;padding:10px 15px;cursor:pointer}button.secondary{background:#2a3548;color:var(--text)}button:disabled{opacity:.45;cursor:wait}
+  .town{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}@media(max-width:520px){.town{grid-template-columns:1fr}}
+  .resident{background:#121a27;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:94px;transition:border-color .2s}.resident:hover{border-color:var(--gold)}
+  .resident .name{font-weight:700;color:var(--gold)}.resident .role{font:10px ui-monospace,monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin:3px 0 7px}.resident p{margin:0;color:#c8d4e5;font-size:.88rem;line-height:1.45}
+  .event{border-left:2px solid var(--line);padding:0 0 18px 15px;position:relative}.event:before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--mint)}.event .rule{font-weight:650;color:var(--text)}.event .meta{font:10px ui-monospace,monospace;color:var(--dim);margin:4px 0 8px;text-transform:uppercase;letter-spacing:.1em}
+  .event p{margin:0;color:#c8d4e5;font-size:.9rem}.empty{color:var(--dim);font-style:italic}.status{min-height:20px;color:var(--dim);font:12px ui-monospace,monospace;margin-top:8px}
+  .badge img{height:18px;margin-top:16px}.footer{display:flex;justify-content:space-between;color:var(--dim);font:11px ui-monospace,monospace;margin-top:12px}.footer a{color:var(--mint);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div><div class="eyebrow">A tiny civic experiment</div><h1>Smallweather</h1></div>
+    <div class="intro"><b>A town of four.</b><br>Write one rule. Watch it live. Some rules work; some grow teeth.</div>
+  </header>
+  <div class="grid">
+    <section class="card">
+      <h2>The town</h2>
+      <p class="muted small">Smallweather has one square, one bakery, one bus that is always late, and four opinions.</p>
+      <div class="town" id="town"></div>
+      <label for="rule" style="margin-top:18px">Your rule</label>
+      <textarea id="rule" placeholder="Example: Every shop must close for one hour at noon."></textarea>
+      <div class="row"><button id="apply">Apply this rule</button><button id="reset" class="secondary">Reset town</button></div>
+      <div class="status" id="status"></div>
+      <div class="badge"><a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai"></a></div>
+      <div class="footer"><span>Powered by Pollinations text models</span><a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noreferrer">pollinations.ai</a></div>
+    </section>
+    <section class="card">
+      <h2>What happened</h2>
+      <div id="events"><div class="empty">No rules yet. The town is holding its breath.</div></div>
+    </section>
+  </div>
+</div>
+<script>
+(() => {
+  const residents = [
+    { name:'Mara', role:'baker', color:'#e8b86d', line:'“The oven does not care about your schedule.”' },
+    { name:'Ivo', role:'bus driver', color:'#8de0c0', line:'“Late is a kind of weather.”' },
+    { name:'Sena', role:'bookseller', color:'#e58b9b', line:'“Every rule becomes a story eventually.”' },
+    { name:'Pax', role:'kid with a scooter', color:'#a9b8ff', line:'“Can I test it?”' }
+  ];
+  const $ = (s) => document.querySelector(s);
+  const town = $('#town'), events = $('#events'), status = $('#status');
+  let history = [];
+
+  function drawTown(reactions = null) {
+    town.innerHTML = '';
+    residents.forEach((r, i) => {
+      const d = document.createElement('div'); d.className = 'resident';
+      const reaction = reactions && reactions[i] ? reactions[i] : r.line;
+      d.innerHTML = `<div class="name">${r.name}</div><div class="role">${r.role}</div><p></p>`;
+      d.querySelector('p').textContent = reaction;
+      town.appendChild(d);
+    });
+  }
+
+  function drawEvents() {
+    if (!history.length) { events.innerHTML = '<div class="empty">No rules yet. The town is holding its breath.</div>'; return; }
+    events.innerHTML = '';
+    history.slice().reverse().forEach((h) => {
+      const d = document.createElement('div'); d.className = 'event';
+      d.innerHTML = `<div class="rule"></div><div class="meta"></div><p></p>`;
+      d.querySelector('.rule').textContent = h.rule;
+      d.querySelector('.meta').textContent = h.time;
+      d.querySelector('p').textContent = h.summary;
+      events.appendChild(d);
+    });
+  }
+
+  function promptFor(rule) {
+    return [
+      'You are the narrator of Smallweather, a small fictional town.',
+      'Residents: Mara the baker (practical, dry), Ivo the bus driver (patient, fatalistic), Sena the bookseller (observant, wry), Pax the kid on a scooter (curious, chaotic).',
+      `The player made this rule: "${rule}"`,
+      'Show how the four residents react and what unexpected side effect appears after one week.',
+      'Return ONLY valid JSON: {"reactions":["one sentence per resident in order"],"summary":"two sentences of consequences"}. No markdown.',
+      'Keep each reaction under 180 characters. The summary must mention one concrete, slightly surprising side effect.'
+    ].join('\n');
+  }
+
+  function parse(text) {
+    let s = text.trim().replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();
+    try { return JSON.parse(s); } catch {}
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a,b+1)); } catch {} }
+    return null;
+  }
+
+  async function applyRule() {
+    const rule = $('#rule').value.trim();
+    if (!rule) { $('#rule').focus(); return; }
+    $('#apply').disabled = true; status.textContent = 'The town is deliberating…';
+    try {
+      const url = 'https://text.pollinations.ai/' + encodeURIComponent(promptFor(rule)) + '?model=openai&seed=' + Math.floor(Math.random()*1e9);
+      const res = await fetch(url, { headers:{Accept:'text/plain'} });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = parse(await res.text());
+      if (!data || !Array.isArray(data.reactions)) throw new Error('The narrator returned no usable JSON');
+      const reactions = data.reactions.slice(0,4).map(String);
+      drawTown(reactions);
+      const summary = String(data.summary || 'The town adjusted, mostly.');
+      history.push({ rule, summary, time: new Date().toLocaleString([], {hour:'2-digit',minute:'2-digit'}) });
+      drawEvents();
+      status.textContent = 'A week passed. Change the rule if you dare.';
+      $('#rule').value = '';
+    } catch (e) {
+      status.textContent = 'The town stayed silent: ' + e.message + '. Try again.';
+    } finally { $('#apply').disabled = false; }
+  }
+
+  $('#apply').addEventListener('click', applyRule);
+  $('#rule').addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') applyRule(); });
+  $('#reset').addEventListener('click', () => { history = []; drawTown(); drawEvents(); status.textContent = ''; });
+  drawTown(); drawEvents();
+})();
+</script>
+</body>
+</html>
