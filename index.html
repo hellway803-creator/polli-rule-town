@@ -24,7 +24,8 @@
   .resident .name{font-weight:700;color:var(--gold)}.resident .role{font:10px ui-monospace,monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin:3px 0 7px}.resident p{margin:0;color:#c8d4e5;font-size:.88rem;line-height:1.45}
   .event{border-left:2px solid var(--line);padding:0 0 18px 15px;position:relative}.event:before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--mint)}.event .rule{font-weight:650;color:var(--text)}.event .meta{font:10px ui-monospace,monospace;color:var(--dim);margin:4px 0 8px;text-transform:uppercase;letter-spacing:.1em}
   .event p{margin:0;color:#c8d4e5;font-size:.9rem}.empty{color:var(--dim);font-style:italic}.status{min-height:20px;color:var(--dim);font:12px ui-monospace,monospace;margin-top:8px}
-  .badge img{height:18px;margin-top:16px}.footer{display:flex;justify-content:space-between;color:var(--dim);font:11px ui-monospace,monospace;margin-top:12px}.footer a{color:var(--mint);text-decoration:none}
+  .badge img{height:18px;margin-top:16px}
+  polli-connect{display:block;max-width:270px;margin-top:12px}.footer{display:flex;justify-content:space-between;color:var(--dim);font:11px ui-monospace,monospace;margin-top:12px}.footer a{color:var(--mint);text-decoration:none}
 </style>
 </head>
 <body>
@@ -42,6 +43,7 @@
       <textarea id="rule" placeholder="Example: Every shop must close for one hour at noon."></textarea>
       <div class="row"><button id="apply">Apply this rule</button><button id="reset" class="secondary">Reset town</button></div>
       <div class="status" id="status"></div>
+      <polli-connect budget="5" expiry="7"></polli-connect>
       <div class="badge"><a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai"></a></div>
       <div class="footer"><span>Powered by Pollinations text models</span><a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noreferrer">pollinations.ai</a></div>
     </section>
@@ -51,6 +53,7 @@
     </section>
   </div>
 </div>
+<script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
 <script>
 (() => {
   const residents = [
@@ -62,6 +65,9 @@
   const $ = (s) => document.querySelector(s);
   const town = $('#town'), events = $('#events'), status = $('#status');
   let history = [];
+  let userKey = null;
+  const connect = document.querySelector('polli-connect');
+  connect?.addEventListener('change', () => { userKey = connect.apiKey || null; });
 
   function drawTown(reactions = null) {
     town.innerHTML = '';
@@ -105,11 +111,26 @@
     if (!rule) { $('#rule').focus(); return; }
     $('#apply').disabled = true; status.textContent = 'The town is deliberating…';
     try {
-      const q = encodeURIComponent(promptFor(rule));
-      let res = await fetch('https://text.pollinations.ai/' + q + '?model=openai', { headers:{Accept:'text/plain'} });
-      if (!res.ok) res = await fetch('https://text.pollinations.ai/' + q + '?model=openai-fast', { headers:{Accept:'text/plain'} });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const data = parse(await res.text());
+      const promptText = promptFor(rule);
+      let content = '';
+      if (userKey) {
+        try {
+          const gr = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${userKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: 'openai/gpt-5.4-nano', messages: [{ role: 'user', content: promptText }] })
+          });
+          if (gr.ok) content = String((await gr.json())?.choices?.[0]?.message?.content || '');
+        } catch {}
+      }
+      if (!content) {
+        const q = encodeURIComponent(promptText);
+        let res = await fetch('https://text.pollinations.ai/' + q + '?model=openai', { headers:{Accept:'text/plain'} });
+        if (!res.ok) res = await fetch('https://text.pollinations.ai/' + q + '?model=openai-fast', { headers:{Accept:'text/plain'} });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        content = await res.text();
+      }
+      const data = parse(content);
       if (!data || !Array.isArray(data.reactions)) throw new Error('The narrator returned no usable JSON');
       const reactions = data.reactions.slice(0,4).map(String);
       drawTown(reactions);
