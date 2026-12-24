@@ -88,14 +88,8 @@
   }
 
   function promptFor(rule) {
-    return [
-      'You are the narrator of Smallweather, a small fictional town.',
-      'Residents: Mara the baker (practical, dry), Ivo the bus driver (patient, fatalistic), Sena the bookseller (observant, wry), Pax the kid on a scooter (curious, chaotic).',
-      `The player made this rule: "${rule}"`,
-      'Show how the four residents react and what unexpected side effect appears after one week.',
-      'Return ONLY valid JSON: {"reactions":["one sentence per resident in order"],"summary":"two sentences of consequences"}. No markdown.',
-      'Keep each reaction under 180 characters. The summary must mention one concrete, slightly surprising side effect.'
-    ].join('\n');
+    const r = rule.length > 220 ? rule.slice(0, 217) + '...' : rule;
+    return `Narrate Smallweather, a small town. Rule: "${r}". Residents: Mara the baker, Ivo the bus driver, Sena the bookseller, Pax the kid. Return ONLY valid JSON: {"reactions":["one short sentence for each resident, in this order"],"summary":"two sentences; include one concrete side effect"}. No markdown.`;
   }
 
   function parse(text) {
@@ -111,21 +105,11 @@
     if (!rule) { $('#rule').focus(); return; }
     $('#apply').disabled = true; status.textContent = 'The town is deliberating…';
     try {
-      const res = await fetch('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'openai',
-          seed: Math.floor(Math.random() * 1e9),
-          messages: [
-            { role: 'system', content: 'You narrate a small fictional town. Return only valid JSON, no markdown.' },
-            { role: 'user', content: promptFor(rule) }
-          ]
-        })
-      });
+      const q = encodeURIComponent(promptFor(rule));
+      let res = await fetch('https://text.pollinations.ai/' + q + '?model=openai', { headers:{Accept:'text/plain'} });
+      if (!res.ok) res = await fetch('https://text.pollinations.ai/' + q + '?model=openai-fast', { headers:{Accept:'text/plain'} });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      const envelope = await res.json();
-      const data = parse(envelope?.choices?.[0]?.message?.content || '');
+      const data = parse(await res.text());
       if (!data || !Array.isArray(data.reactions)) throw new Error('The narrator returned no usable JSON');
       const reactions = data.reactions.slice(0,4).map(String);
       drawTown(reactions);
