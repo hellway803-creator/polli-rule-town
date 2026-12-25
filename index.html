@@ -147,8 +147,7 @@
       }
       if (!content) {
         const q = encodeURIComponent(promptText);
-        let res = await fetch('https://text.pollinations.ai/' + q + '?model=openai', { headers:{Accept:'text/plain'} });
-        if (!res.ok) res = await fetch('https://text.pollinations.ai/' + q + '?model=openai-fast', { headers:{Accept:'text/plain'} });
+        const res = await fetch('https://text.pollinations.ai/' + q + '?model=openai', { headers:{Accept:'text/plain'} });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         content = await res.text();
       }
