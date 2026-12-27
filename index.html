@@ -18,14 +18,16 @@
   .card h2{margin:0 0 14px;font-size:1.05rem;letter-spacing:-.02em}.muted{color:var(--dim)}.small{font:12px/1.5 ui-monospace,monospace}
   label{display:block;font:600 .66rem ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
   textarea{width:100%;min-height:92px;resize:vertical;background:#0f1520;border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);font:inherit;outline:0}textarea:focus{border-color:var(--mint)}
-  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}button{border:0;border-radius:8px;background:var(--mint);color:#09221a;font-weight:750;padding:10px 15px;cursor:pointer}button.secondary{background:#2a3548;color:var(--text)}button:disabled{opacity:.45;cursor:wait}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}button{border:0;border-radius:8px;background:var(--mint);color:#09221a;font-weight:750;padding:10px 15px;cursor:pointer}button.secondary{background:#2a3548;color:var(--text)}button:disabled{opacity:.45;cursor:not-allowed}
+  .error{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px solid #7d4a52;background:#2b1b23;color:#ffd9de;border-radius:8px;font-size:.86rem;line-height:1.4}.error[hidden]{display:none}.error button{padding:7px 11px;font-size:.78rem}
+  .connect-box{display:grid;gap:8px;margin:0 0 15px;padding:12px;border:1px dashed var(--line);border-radius:10px;background:#121a27}.connect-box.connected{border-style:solid;border-color:#3f6659}.connect-box b{font-size:.88rem;font-weight:650}.connect-note{color:var(--dim);font:12px/1.45 ui-monospace,monospace;margin-top:2px}.connect-box polli-connect{margin:0;max-width:300px}
   .town{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:16px}@media(max-width:520px){.town{grid-template-columns:1fr}}
   .resident{background:#121a27;border:1px solid var(--line);border-radius:10px;padding:12px;min-height:94px;transition:border-color .2s}.resident:hover{border-color:var(--gold)}
   .resident .name{font-weight:700;color:var(--gold)}.resident .role{font:10px ui-monospace,monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin:3px 0 7px}.resident p{margin:0;color:#c8d4e5;font-size:.88rem;line-height:1.45}
   .event{border-left:2px solid var(--line);padding:0 0 18px 15px;position:relative}.event:before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;border-radius:50%;background:var(--mint)}.event .rule{font-weight:650;color:var(--text)}.event .meta{font:10px ui-monospace,monospace;color:var(--dim);margin:4px 0 8px;text-transform:uppercase;letter-spacing:.1em}
   .event p{margin:0;color:#c8d4e5;font-size:.9rem}.empty{color:var(--dim);font-style:italic}.status{min-height:20px;color:var(--dim);font:12px ui-monospace,monospace;margin-top:8px}
   .badge img{height:18px;margin-top:16px}
-  polli-connect{display:block;max-width:270px;margin-top:12px}.footer{display:flex;justify-content:space-between;color:var(--dim);font:11px ui-monospace,monospace;margin-top:12px}.footer a{color:var(--mint);text-decoration:none}
+  .footer{display:flex;justify-content:space-between;color:var(--dim);font:11px ui-monospace,monospace;margin-top:12px}.footer a{color:var(--mint);text-decoration:none}
 </style>
 </head>
 <body>
@@ -38,12 +40,16 @@
     <section class="card">
       <h2>The town</h2>
       <p class="muted small">Smallweather has one square, one bakery, one bus that is always late, and four opinions.</p>
+      <div class="connect-box" id="connectBox">
+        <div><b>Connect with Pollinations to add a rule.</b><div class="connect-note" id="connectNote">Rules and reactions run on your own Pollinations balance.</div></div>
+        <polli-connect budget="5" expiry="7" models="text"></polli-connect>
+      </div>
       <div class="town" id="town"></div>
       <label for="rule" style="margin-top:18px">Your rule</label>
       <textarea id="rule" placeholder="Example: Every shop must close for one hour at noon."></textarea>
-      <div class="row"><button id="apply">Apply this rule</button><button id="reset" class="secondary">Reset town</button></div>
+      <div class="row"><button id="apply" type="button">Apply this rule</button><button id="reset" class="secondary" type="button">Reset town</button></div>
+      <div class="error" id="error" role="alert" hidden><span id="errorText"></span><button id="retry" class="secondary" type="button">Try again</button></div>
       <div class="status" id="status"></div>
-      <polli-connect budget="5" expiry="7"></polli-connect>
       <div class="badge"><a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noreferrer"><img src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg" alt="Made with pollinations.ai"></a></div>
       <div class="footer"><span>Powered by Pollinations text models</span><a href="https://pollinations.ai/?ref=badge" target="_blank" rel="noreferrer">pollinations.ai</a></div>
     </section>
@@ -64,10 +70,26 @@
   ];
   const $ = (s) => document.querySelector(s);
   const town = $('#town'), events = $('#events'), status = $('#status');
-  let history = [];
-  let userKey = null;
+  const ruleInput = $('#rule'), applyBtn = $('#apply');
+  const errorBox = $('#error'), errorText = $('#errorText'), retryBtn = $('#retry');
   const connect = document.querySelector('polli-connect');
-  connect?.addEventListener('change', () => { userKey = connect.apiKey || null; });
+  const connectBox = $('#connectBox'), connectNote = $('#connectNote');
+  let history = [], busyNow = false, seq = 0;
+
+  const getKey = () => (connect && connect.apiKey) || '';
+
+  function updateControls() {
+    const connected = !!getKey();
+    applyBtn.disabled = busyNow || !connected;
+    retryBtn.disabled = busyNow || !connected;
+    connectBox.classList.toggle('connected', connected);
+    connectNote.textContent = connected
+      ? 'Connected — rules use your own Pollinations balance.'
+      : 'Rules and reactions run on your own Pollinations balance.';
+  }
+  connect?.addEventListener('change', updateControls);
+  addEventListener('load', updateControls);
+  if (window.customElements?.whenDefined) customElements.whenDefined('polli-connect').then(updateControls).catch(() => {});
 
   function drawTown(reactions = null) {
     town.innerHTML = '';
@@ -95,7 +117,11 @@
 
   function promptFor(rule) {
     const r = rule.length > 220 ? rule.slice(0, 217) + '...' : rule;
-    return `Narrate Smallweather, a small town. Rule: "${r}". Residents: Mara the baker, Ivo the bus driver, Sena the bookseller, Pax the kid. Return ONLY valid JSON: {"reactions":["one short sentence for each resident, in this order"],"summary":"two sentences; include one concrete side effect"}. No markdown.`;
+    const recent = history.slice(-3);
+    const memory = recent.length
+      ? recent.map((h, i) => `${i + 1}. Rule: "${h.rule}"\n   Effect: ${h.summary}\n   Residents said: ${(h.reactions || []).join(' ')}`).join('\n')
+      : 'No earlier rules yet. This is the town\'s first rule.';
+    return `Narrate Smallweather, a small town. Earlier rules and their lasting effects, oldest to newest:\n${memory}\n\nNew rule: "${r}"\nResidents: Mara the baker, Ivo the bus driver, Sena the bookseller, Pax the kid. Continue from the consequences above; residents remember what earlier rules did and should not act as if those events never happened. Return ONLY valid JSON: {"reactions":["one short sentence for each resident, in this order"],"summary":"two sentences; include one concrete side effect"}. No markdown.`;
   }
 
   function parse(text) {
@@ -106,74 +132,87 @@
     return null;
   }
 
-  function localNarrate(rule) {
-    const lower = rule.toLowerCase();
-    const quiet = /silent|quiet|close|curfew|no |stop|ban/.test(lower);
-    const loud = /music|sing|open|party|celebrate|free/.test(lower);
-    const summary = quiet
-      ? 'The first week was calm, then the town noticed it had lost its accidental encounters. People started leaving notes instead of bumping into each other.'
-      : loud
-        ? 'The square filled quickly; the bakery ran out of flour and the bus was late in a new, festive way. The rule worked, but not for the reason anyone expected.'
-        : 'The town adapted in small, uneven ways. One shop thrived, one quietly ignored the rule, and the bus schedule became a local mystery.';
-    return {
-      reactions: residents.map((r, i) => {
-        const lines = quiet
-          ? [`${r.name} appreciates the quiet, then misses the noise.`, `${r.name} follows the rule and finds one small loophole.`]
-          : loud
-            ? [`${r.name} is delighted, briefly.`, `${r.name} joins in and immediately regrets the cleanup.`]
-            : [`${r.name} tests the rule before believing it.`, `${r.name} finds a practical way around the edge of it.`];
-        return lines[i % lines.length];
-      }),
-      summary
-    };
+  function clearError() {
+    errorBox.hidden = true;
+    errorText.textContent = '';
+  }
+
+  function showError(message) {
+    busyNow = false;
+    status.textContent = '';
+    errorText.textContent = message;
+    errorBox.hidden = false;
+    updateControls();
+  }
+
+  async function callModel(promptText) {
+    const key = getKey();
+    if (!key) throw new Error('Connect with Pollinations first');
+    let res;
+    try {
+      res = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'openai/gpt-5.4-nano', messages: [{ role: 'user', content: promptText }] })
+      });
+    } catch {
+      throw new Error('Network error contacting Pollinations');
+    }
+    if (!res.ok) throw new Error('Pollinations request failed (HTTP ' + res.status + ')');
+    let data;
+    try { data = await res.json(); } catch { throw new Error('Pollinations returned an unreadable reply'); }
+    const content = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (!content) throw new Error('Pollinations returned an empty reply');
+    return content;
   }
 
   async function applyRule() {
-    const rule = $('#rule').value.trim();
-    if (!rule) { $('#rule').focus(); return; }
-    $('#apply').disabled = true; status.textContent = 'The town is deliberating…';
+    if (!getKey()) {
+      showError('Connect with Pollinations above, then try again.');
+      return;
+    }
+    const rule = ruleInput.value.trim();
+    if (!rule) { ruleInput.focus(); return; }
+    clearError();
+    const my = ++seq;
+    busyNow = true;
+    status.textContent = 'The town is deliberating…';
+    updateControls();
     try {
-      const promptText = promptFor(rule);
-      let content = '';
-      if (userKey) {
-        try {
-          const gr = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${userKey}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: 'openai/gpt-5.4-nano', messages: [{ role: 'user', content: promptText }] })
-          });
-          if (gr.ok) content = String((await gr.json())?.choices?.[0]?.message?.content || '');
-        } catch {}
-      }
-      if (!content) {
-        const q = encodeURIComponent(promptText);
-        const res = await fetch('https://text.pollinations.ai/' + q + '?model=openai', { headers:{Accept:'text/plain'} });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        content = await res.text();
-      }
+      const content = await callModel(promptFor(rule));
+      if (my !== seq) return;
       const data = parse(content);
-      if (!data || !Array.isArray(data.reactions)) throw new Error('The narrator returned no usable JSON');
-      const reactions = data.reactions.slice(0,4).map(String);
+      if (!data || !Array.isArray(data.reactions) || !data.reactions.length) throw new Error('The narrator returned no usable JSON');
+      const reactions = data.reactions.slice(0, 4).map((r) => String(r || '').trim()).filter(Boolean);
+      const summary = String(data.summary || '').trim();
+      if (!summary) throw new Error('The narrator returned no summary');
       drawTown(reactions);
-      const summary = String(data.summary || 'The town adjusted, mostly.');
-      history.push({ rule, summary, time: new Date().toLocaleString([], {hour:'2-digit',minute:'2-digit'}) });
+      history.push({
+        rule,
+        summary,
+        reactions,
+        time: new Date().toLocaleString([], { hour:'2-digit', minute:'2-digit' })
+      });
       drawEvents();
       status.textContent = 'A week passed. Change the rule if you dare.';
-      $('#rule').value = '';
+      ruleInput.value = '';
     } catch (e) {
-      const local = localNarrate(rule);
-      drawTown(local.reactions);
-      history.push({ rule, summary: local.summary, time: new Date().toLocaleString([], {hour:'2-digit',minute:'2-digit'}) });
-      drawEvents();
-      status.textContent = 'Pollinations did not answer (' + e.message + '); the town improvised locally.';
-      $('#rule').value = '';
-    } finally { $('#apply').disabled = false; }
+      if (my !== seq) return;
+      showError('The town could not answer: ' + e.message + '.');
+    } finally {
+      if (my === seq) { busyNow = false; updateControls(); }
+    }
   }
 
-  $('#apply').addEventListener('click', applyRule);
-  $('#rule').addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') applyRule(); });
-  $('#reset').addEventListener('click', () => { history = []; drawTown(); drawEvents(); status.textContent = ''; });
-  drawTown(); drawEvents();
+  applyBtn.addEventListener('click', applyRule);
+  retryBtn.addEventListener('click', applyRule);
+  ruleInput.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') applyRule(); });
+  $('#reset').addEventListener('click', () => {
+    seq++; busyNow = false;
+    history = []; clearError(); drawTown(); drawEvents(); status.textContent = '';
+    updateControls();
+  });
+  drawTown(); drawEvents(); updateControls();
 })();
 </script>
 </body>
